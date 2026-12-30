@@ -5,7 +5,7 @@ Cross-platform installer and manager for:
 - **[CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI)** — the local proxy/router for Codex, Claude, and Gemini.
 - **[cpa-usage-keeper](https://github.com/Willxup/cpa-usage-keeper)** — a token-usage dashboard backed by CLIProxyAPI.
 
-Both applications start automatically after login, restart after a crash, and check GitHub for updates every day at 10:00.
+Both applications start automatically after login, restart after a crash, and check GitHub for updates daily. During installation, the scripts ask for the update time in `HH:mm` format; pressing Enter uses `09:00`.
 
 ## Supported systems
 
@@ -76,7 +76,7 @@ The macOS, Ubuntu, and Windows scripts expose the same commands. Substitute the 
 
 | Command | What it does |
 | --- | --- |
-| `install` | Install/update both applications, register background jobs, and start them. This is the default. |
+| `install` | Ask for the daily update time, install/update both applications, register background jobs, and start them. This is the default. |
 | `update` | Check for a CLIProxyAPI update and restart it if updated. |
 | `start` | Start CLIProxyAPI. |
 | `stop` | Stop CLIProxyAPI. |
@@ -136,11 +136,15 @@ macOS example:
 http_proxy=http://127.0.0.1:1087 ./start-cliproxyapi.sh update
 ```
 
-Ubuntu example:
+Ubuntu examples:
 
 ```bash
+./start-cliproxyapi-ubuntu.sh install --no-proxy
+./start-cliproxyapi-ubuntu.sh update --no-proxy
 http_proxy=http://127.0.0.1:1087 ./start-cliproxyapi-ubuntu.sh update
 ```
+
+On Ubuntu, `--no-proxy` overrides proxy environment variables for GitHub requests. With `install`, it also clears the top-level `proxy-url` in new or existing `config.yaml` files, preserves per-provider settings, and makes both daily updates connect directly. With `keeper-install`, it applies to the dashboard and its daily updates only. For manual `update` and `keeper-update`, pass the flag for each direct download.
 
 Windows examples:
 
