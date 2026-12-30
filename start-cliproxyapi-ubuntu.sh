@@ -16,14 +16,16 @@
 # Supported architectures: x86_64/amd64 and aarch64/arm64.
 #
 # Usage:
-#   ./start-cliproxyapi-ubuntu.sh install [--port PORT] [--lan --api-key KEY]
+#   ./start-cliproxyapi-ubuntu.sh install [--no-proxy] [--port PORT] [--lan --api-key KEY]
 #                                      # defaults to 127.0.0.1:8317
 #   # --lan binds 0.0.0.0 so other machines on the local network can use the proxy.
 #   # It requires --api-key (>=16 chars of [A-Za-z0-9._~-]) because binding 0.0.0.0
 #   # also exposes the management API, and the shipped "local-key" default is public.
 #   # The cpa-usage-keeper dashboard stays bound to 127.0.0.1 either way.
 #   ./start-cliproxyapi-ubuntu.sh install --lan --api-key "$(openssl rand -hex 24)"
-#   ./start-cliproxyapi-ubuntu.sh update
+#   # --no-proxy connects directly to GitHub. On install it also clears the
+#   # top-level proxy-url and makes both daily updates connect directly.
+#   ./start-cliproxyapi-ubuntu.sh update [--no-proxy]
 #   ./start-cliproxyapi-ubuntu.sh start
 #   ./start-cliproxyapi-ubuntu.sh stop
 #   ./start-cliproxyapi-ubuntu.sh restart
@@ -31,8 +33,8 @@
 #   ./start-cliproxyapi-ubuntu.sh uninstall
 #
 # cpa-usage-keeper commands:
-#   ./start-cliproxyapi-ubuntu.sh keeper-install
-#   ./start-cliproxyapi-ubuntu.sh keeper-update
+#   ./start-cliproxyapi-ubuntu.sh keeper-install [--no-proxy]
+#   ./start-cliproxyapi-ubuntu.sh keeper-update [--no-proxy]
 #   ./start-cliproxyapi-ubuntu.sh keeper-start
 #   ./start-cliproxyapi-ubuntu.sh keeper-stop
 #   ./start-cliproxyapi-ubuntu.sh keeper-restart
@@ -69,7 +71,9 @@ LAN_WAS_SPECIFIED=false
 PROXY_API_KEY="local-key"
 API_KEY_WAS_SPECIFIED=false
 
-GITHUB_PROXY="${http_proxy:-${HTTP_PROXY:-http://127.0.0.1:7890}}"
+NO_PROXY_FLAG=""
+CONFIG_PROXY_URL="http://127.0.0.1:7890"
+GITHUB_PROXY="${http_proxy:-${HTTP_PROXY:-${CONFIG_PROXY_URL}}}"
 unset http_proxy HTTP_PROXY https_proxy HTTPS_PROXY all_proxy ALL_PROXY no_proxy NO_PROXY
 
 SYSTEMD_USER_DIR="${HOME}/.config/systemd/user"
@@ -207,6 +211,11 @@ parse_arguments() {
       PORT_WAS_SPECIFIED=true
       shift
       ;;
+    --no-proxy)
+      NO_PROXY_FLAG="--no-proxy"
+      CONFIG_PROXY_URL=""
+      shift
+      ;;
     --lan)
       PROXY_HOST="0.0.0.0"
       LAN_WAS_SPECIFIED=true
@@ -248,6 +257,15 @@ parse_arguments() {
   done
 
   COMMAND="${COMMAND:-install}"
+  if [[ -n "${NO_PROXY_FLAG}" ]]; then
+    case "${COMMAND}" in
+    install | update | keeper-install | keeper-update) ;;
+    *)
+      err "--no-proxy is only supported with install, update, keeper-install and keeper-update."
+      exit 1
+      ;;
+    esac
+  fi
   if ${PORT_WAS_SPECIFIED} && [[ "${COMMAND}" != "install" ]]; then
     err "--port is only supported with the install command."
     exit 1
@@ -318,10 +336,10 @@ require_user_systemd() {
 }
 
 gh_curl() {
-  if [[ -n "${GITHUB_PROXY}" ]]; then
-    curl --proxy "${GITHUB_PROXY}" "$@"
+  if [[ -n "${NO_PROXY_FLAG}" ]]; then
+    curl --noproxy '*' "$@"
   else
-    curl "$@"
+    curl --proxy "${GITHUB_PROXY}" "$@"
   fi
 }
 
@@ -680,7 +698,10 @@ ensure_config() {
     if ${LAN_WAS_SPECIFIED}; then
       update_config_host
     fi
-    if ! ${PORT_WAS_SPECIFIED} && ! ${API_KEY_WAS_SPECIFIED} && ! ${LAN_WAS_SPECIFIED}; then
+    if [[ "${COMMAND}" == install && -n "${NO_PROXY_FLAG}" ]]; then
+      sed -i 's/^proxy-url:.*/proxy-url: ""/' "${CONFIG_PATH}"
+      log "Disabled the top-level proxy in ${CONFIG_PATH}."
+    elif ! ${PORT_WAS_SPECIFIED} && ! ${API_KEY_WAS_SPECIFIED} && ! ${LAN_WAS_SPECIFIED}; then
       log "config.yaml already exists — leaving it untouched."
     fi
     return 0
@@ -746,7 +767,7 @@ claude-api-key:
         alias: minimax-2.7
     disable-cooling: true
 logging-to-file: true
-proxy-url: http://127.0.0.1:7890
+proxy-url: "${CONFIG_PROXY_URL}"
 EOF
   log "Wrote ${CONFIG_PATH} (host: ${PROXY_HOST}, api-key + management secret-key: ${PROXY_API_KEY})."
   log "NOTE: edit claude-api-key REPLACE_ME_* values before using the Anthropic endpoint."
@@ -879,7 +900,7 @@ Description=Check CLIProxyAPI for updates
 [Service]
 Type=oneshot
 WorkingDirectory=${DATA_DIR}
-ExecStart=/bin/bash ${MANAGER_PATH} update
+ExecStart=/bin/bash ${MANAGER_PATH} update${NO_PROXY_FLAG:+ ${NO_PROXY_FLAG}}
 StandardOutput=append:${LOG_DIR}/cliproxyapi.update.log
 StandardError=append:${LOG_DIR}/cliproxyapi.update.log
 EOF
@@ -937,7 +958,7 @@ Description=Check cpa-usage-keeper for updates
 [Service]
 Type=oneshot
 WorkingDirectory=${DATA_DIR}
-ExecStart=/bin/bash ${MANAGER_PATH} keeper-update
+ExecStart=/bin/bash ${MANAGER_PATH} keeper-update${NO_PROXY_FLAG:+ ${NO_PROXY_FLAG}}
 StandardOutput=append:${LOG_DIR}/cpa-usage-keeper.update.log
 StandardError=append:${LOG_DIR}/cpa-usage-keeper.update.log
 EOF

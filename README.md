@@ -136,11 +136,15 @@ macOS example:
 http_proxy=http://127.0.0.1:1087 ./start-cliproxyapi.sh update
 ```
 
-Ubuntu example:
+Ubuntu examples:
 
 ```bash
+./start-cliproxyapi-ubuntu.sh install --no-proxy
+./start-cliproxyapi-ubuntu.sh update --no-proxy
 http_proxy=http://127.0.0.1:1087 ./start-cliproxyapi-ubuntu.sh update
 ```
+
+On Ubuntu, `--no-proxy` overrides proxy environment variables for GitHub requests. With `install`, it also clears the top-level `proxy-url` in new or existing `config.yaml` files, preserves per-provider settings, and makes both daily updates connect directly. With `keeper-install`, it applies to the dashboard and its daily updates only. For manual `update` and `keeper-update`, pass the flag for each direct download.
 
 Windows examples:
 
