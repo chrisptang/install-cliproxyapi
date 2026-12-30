@@ -1167,6 +1167,7 @@ cmd_install() {
     log "=== Done. CPA on port ${PROXY_PORT}; dashboard on http://127.0.0.1:${KEEPER_PORT}. ==="
   fi
   status_service
+  log "CLIProxyAPI config file: ${CONFIG_PATH}"
 }
 
 cmd_update() {
