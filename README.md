@@ -41,6 +41,10 @@ cd install-cliproxyapi
 
 The script requires Ubuntu with a running user systemd manager, plus `curl` and `tar`.
 
+After installation, run `cliproxyapi --help` from any directory. The command passes `-config ~/.local/share/cliproxyapi/config.yaml` as an absolute path. Use the manager's `restart` command to restart the service; running `cliproxyapi` without arguments starts another instance.
+
+The installer registers `/usr/local/bin/cliproxyapi` for root or `~/.local/bin/cliproxyapi` for a regular user. If needed, run `export PATH="$HOME/.local/bin:$PATH"` in the current shell. Reinstalling restores a missing link or upgrades a link to the installed binary. Uninstall removes only the link to the installed manager.
+
 ### Windows
 
 Run in PowerShell:

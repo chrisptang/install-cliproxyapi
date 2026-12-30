@@ -12,6 +12,7 @@
 #   4. Stores binaries, configuration, logs, versions, and an installed copy of
 #      this manager under ~/.local/share/cliproxyapi.
 #   5. Stops and uninstalls Homebrew/Linuxbrew copies when present.
+#   6. Registers cliproxyapi in /usr/local/bin (root) or ~/.local/bin.
 #
 # Supported architectures: x86_64/amd64 and aarch64/arm64.
 #
@@ -49,9 +50,20 @@ set -euo pipefail
 # ---------------------------------------------------------------------------
 # Paths & constants
 # ---------------------------------------------------------------------------
+# The cliproxyapi symlink invokes the binary, not the installer.
+if [[ "${0##*/}" == cliproxyapi ]]; then
+  manager="$(readlink -f "$0")"
+  exec "${manager%/*}/cli-proxy-api" -config "${manager%/*}/config.yaml" "$@"
+fi
+
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DATA_DIR="${HOME}/.local/share/cliproxyapi"
 MANAGER_PATH="${DATA_DIR}/start-cliproxyapi-ubuntu.sh"
+CLI_DIR="${HOME}/.local/bin"
+if (( EUID == 0 )); then
+  CLI_DIR="/usr/local/bin"
+fi
+CLI_PATH="${CLI_DIR}/cliproxyapi"
 BIN_NAME="cli-proxy-api"
 BIN_PATH="${DATA_DIR}/${BIN_NAME}"
 CONFIG_PATH="${DATA_DIR}/config.yaml"
@@ -354,6 +366,24 @@ install_manager_copy() {
   fi
   chmod +x "${MANAGER_PATH}"
   log "Installed manager script at ${MANAGER_PATH}"
+}
+
+install_cli() {
+  mkdir -p "${CLI_DIR}"
+  if [[ -e "${CLI_PATH}" || -L "${CLI_PATH}" ]]; then
+    local target
+    target="$(readlink "${CLI_PATH}" || true)"
+    # Also upgrade a manual link to our binary so it uses the installed config.
+    if [[ "${target}" != "${MANAGER_PATH}" && "${target}" != "${BIN_PATH}" ]]; then
+      warn "Skipping command registration: ${CLI_PATH} already exists."
+      return 0
+    fi
+  fi
+  ln -sfnT "${MANAGER_PATH}" "${CLI_PATH}"
+  log "CLI command: ${CLI_PATH} --help"
+  if [[ "$(command -v cliproxyapi)" != "${CLI_PATH}" ]]; then
+    warn "To use cliproxyapi in this shell, run: export PATH=\"${CLI_DIR}:\$PATH\""
+  fi
 }
 
 migrate_from_repo() {
@@ -1167,6 +1197,7 @@ cmd_install() {
     log "=== Done. CPA on port ${PROXY_PORT}; dashboard on http://127.0.0.1:${KEEPER_PORT}. ==="
   fi
   status_service
+  install_cli
   log "CLIProxyAPI config file: ${CONFIG_PATH}"
 }
 
@@ -1229,6 +1260,10 @@ cmd_uninstall() {
 
   reload_user_systemd
   systemctl --user reset-failed >/dev/null 2>&1 || true
+  if [[ -L "${CLI_PATH}" && "$(readlink "${CLI_PATH}")" == "${MANAGER_PATH}" ]]; then
+    rm -- "${CLI_PATH}"
+    log "Removed command: ${CLI_PATH}"
+  fi
   log "Done. Runtime data remains in ${DATA_DIR}."
 }
 
